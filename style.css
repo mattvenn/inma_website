@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400;1,600&family=DM+Sans:wght@300;400;500&display=swap');
+/* Fonts are linked from index.template.html <head> (faster than @import). */
 
 /* ===========================
    RESET & BASE
@@ -152,6 +152,9 @@ body[data-lang="es"] .lang-es {
   color: var(--text-muted);
   padding: 4px 10px;
   border-radius: 16px;
+  text-decoration: none;
+  display: inline-block;
+  line-height: 1.5;
   transition: background 0.2s, color 0.2s;
 }
 

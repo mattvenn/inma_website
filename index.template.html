@@ -4,15 +4,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Inma Piqueras Ramos — Dance Movement Psychotherapist, Supervisor and Trainer based in Valencia, Spain. Individual and group therapy, supervision, and training." />
-  <title>Inma Piqueras Ramos · Move Into Being</title>
+  <meta name="author" content="Inma Piqueras Ramos" />
+  <meta name="theme-color" content="#7A9E82" />
 
-  <!-- Favicon placeholder -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>" />
+  <!-- Title, description, canonical/hreflang, social cards and JSON-LD:
+       generated per language by sync_from_sheets.py -->
+  {{seo_head}}
+
+  <link rel="icon" href="/favicon.ico" sizes="48x48" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+
+  <!-- Fonts: linked here (not @import in CSS) so they load in parallel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400;1,600&family=DM+Sans:wght@300;400;500&display=swap" />
 
   <!-- Design tokens first, then site styles -->
   <link rel="stylesheet" href="config.css" />
-  <link rel="stylesheet" href="style.css?v=23" />
+  <link rel="stylesheet" href="style.css?v=24" />
 </head>
 
 <body data-lang="en">
@@ -56,14 +67,18 @@
       </ul>
 
       <div class="lang-toggle" role="group" aria-label="Language selection">
-        <button class="lang-btn active"
-                data-lang="en"
-                aria-pressed="true"
-                aria-label="Switch to English">EN</button>
-        <button class="lang-btn"
-                data-lang="es"
-                aria-pressed="false"
-                aria-label="Cambiar a español">ES</button>
+        <a class="lang-btn{{lang_en_class}}"
+           href="/"
+           hreflang="en"
+           lang="en"
+           data-lang="en"{{lang_en_current}}
+           aria-label="English version">EN</a>
+        <a class="lang-btn{{lang_es_class}}"
+           href="/es/"
+           hreflang="es"
+           lang="es"
+           data-lang="es"{{lang_es_current}}
+           aria-label="Versión en español">ES</a>
       </div>
 
       <button id="nav-hamburger"
@@ -101,6 +116,8 @@
   </div>
 </header>
 
+<main id="main">
+
 
 <!-- ===========================
      HERO
@@ -108,14 +125,14 @@
 <section id="hero" aria-label="Introduction">
 
   <div class="hero-bg" aria-hidden="true">
-    <img src="images/body_mapping/green_foot.webp" alt="" />
+    <img src="images/body_mapping/green_foot.webp" alt="" fetchpriority="high" />
   </div>
   <div class="hero-overlay" aria-hidden="true"></div>
 
   <div class="container">
     <div class="hero-content">
 
-      <h1 class="hero-title" aria-label="{{hero_title_en}}">
+      <h1 class="hero-title">
         <span class="hero-title-move" data-en="{{hero_title_move_en}}" data-es="{{hero_title_move_es}}">{{hero_title_move_en}}</span>
         <span class="hero-title-into" data-en="{{hero_title_mid_en}}" data-es="{{hero_title_mid_es}}">{{hero_title_mid_en}}</span>
         <span class="hero-title-being" data-en="{{hero_title_being_en}}" data-es="{{hero_title_being_es}}">{{hero_title_being_en}}</span>
@@ -149,15 +166,16 @@
   </div>
 
   <!-- Service 1: DMP — photo LEFT -->
-  <article id="therapy" class="service-section" data-service-key="dmp" data-images='["images/dmp/floating_scarf.webp","images/dmp/fun_scarfs.webp"]' aria-label="Dance Movement Psychotherapy">
+  <article id="therapy" class="service-section" data-service-key="dmp" data-images='["images/dmp/floating_scarf.webp","images/dmp/fun_scarfs.webp"]' aria-labelledby="dmp-title">
     <div class="service-header">
       <div class="service-photo-col">
         <img class="service-photo"
              src="images/dmp/floating_scarf.webp"
-             alt="A colourful scarf floating through the air during a movement session" />
+             alt="A colourful scarf floating through the air during a movement session"
+             data-alt-es="Un pañuelo de colores flotando en el aire durante una sesión de movimiento" />
       </div>
       <div class="service-text-col">
-        <h3 class="service-title"
+        <h3 id="dmp-title" class="service-title"
             data-en="{{dmp_title_en}}"
             data-es="{{dmp_title_es}}">{{dmp_title_en}}</h3>
         <p class="service-subtitle"
@@ -185,15 +203,17 @@
   </article>
 
   <!-- Service 2: Body Mapping — photo RIGHT -->
-  <article id="body-mapping" class="service-section service-section--flip" data-service-key="sbm" data-images='["images/body_mapping/lying_down_drawing.webp","images/body_mapping/bluebody.webp","images/body_mapping/hand_reaching.webp","images/body_mapping/hand_string.webp","images/body_mapping/lying_down.webp"]' aria-label="Somatic Body Mapping">
+  <article id="body-mapping" class="service-section service-section--flip" data-service-key="sbm" data-images='["images/body_mapping/lying_down_drawing.webp","images/body_mapping/bluebody.webp","images/body_mapping/hand_reaching.webp","images/body_mapping/hand_string.webp","images/body_mapping/lying_down.webp"]' aria-labelledby="sbm-title">
     <div class="service-header">
       <div class="service-photo-col">
         <img class="service-photo"
              src="images/body_mapping/lying_down_drawing.webp"
-             alt="A body map drawing created during a somatic body mapping session" />
+             alt="A body map drawing created during a somatic body mapping session"
+             data-alt-es="Dibujo de un mapa corporal creado durante una sesión de Somatic Body Mapping"
+             loading="lazy" decoding="async" />
       </div>
       <div class="service-text-col">
-        <h3 class="service-title"
+        <h3 id="sbm-title" class="service-title"
             data-en="{{sbm_title_en}}"
             data-es="{{sbm_title_es}}">{{sbm_title_en}}</h3>
         <div class="service-short lang-en">{{sbm_short_en}}</div>
@@ -218,15 +238,17 @@
   </article>
 
   <!-- Service 3: Supervision — photo LEFT -->
-  <article class="service-section" data-service-key="supervision" data-nav-target="body-mapping" data-images='["images/body_mapping/hand_reaching.webp","images/abstract/abstract_hand.webp","images/abstract/abstract_fibres.webp","images/abstract/feathers.webp"]' aria-label="Supervision">
+  <article id="supervision" class="service-section" data-service-key="supervision" data-nav-target="body-mapping" data-images='["images/body_mapping/hand_reaching.webp","images/abstract/abstract_hand.webp","images/abstract/abstract_fibres.webp","images/abstract/feathers.webp"]' aria-labelledby="supervision-title">
     <div class="service-header">
       <div class="service-photo-col">
         <img class="service-photo"
              src="images/body_mapping/hand_reaching.webp"
-             alt="A hand reaching upward, suggesting support and therapeutic connection" />
+             alt="A hand reaching upward, suggesting support and therapeutic connection"
+             data-alt-es="Una mano que se extiende, evocando apoyo y conexión terapéutica"
+             loading="lazy" decoding="async" />
       </div>
       <div class="service-text-col">
-        <h3 class="service-title"
+        <h3 id="supervision-title" class="service-title"
             data-en="{{supervision_title_en}}"
             data-es="{{supervision_title_es}}">{{supervision_title_en}}</h3>
         <div class="service-short lang-en">{{supervision_short_en}}</div>
@@ -251,15 +273,17 @@
   </article>
 
   <!-- Service 4: Training — photo RIGHT -->
-  <article class="service-section service-section--flip" data-service-key="training" data-nav-target="body-mapping" data-images='["images/training_and_workshops/two_dancers.webp","images/training_and_workshops/blurred_feet.webp","images/training_and_workshops/candles.webp","images/training_and_workshops/colourful_string.webp","images/training_and_workshops/feet_lying_down.webp","images/training_and_workshops/green_inma_talking.webp"]' aria-label="Training and Workshops">
+  <article id="training" class="service-section service-section--flip" data-service-key="training" data-nav-target="body-mapping" data-images='["images/training_and_workshops/two_dancers.webp","images/training_and_workshops/blurred_feet.webp","images/training_and_workshops/candles.webp","images/training_and_workshops/colourful_string.webp","images/training_and_workshops/feet_lying_down.webp","images/training_and_workshops/green_inma_talking.webp"]' aria-labelledby="training-title">
     <div class="service-header">
       <div class="service-photo-col">
         <img class="service-photo"
              src="images/training_and_workshops/two_dancers.webp"
-             alt="Two people dancing expressively together in a workshop setting" />
+             alt="Two people dancing expressively together in a workshop setting"
+             data-alt-es="Dos personas bailando de forma expresiva durante un taller"
+             loading="lazy" decoding="async" />
       </div>
       <div class="service-text-col">
-        <h3 class="service-title"
+        <h3 id="training-title" class="service-title"
             data-en="{{training_title_en}}"
             data-es="{{training_title_es}}">{{training_title_en}}</h3>
         <div class="service-short lang-en">{{training_short_en}}</div>
@@ -286,7 +310,7 @@
 </section>
 
 <div class="section-divider" aria-hidden="true">
-  <img class="divider-img" src="images/abstract/abstract_hand.webp" alt="" />
+  <img class="divider-img" src="images/abstract/abstract_hand.webp" alt="" loading="lazy" decoding="async" />
 </div>
 
 <!-- ===========================
@@ -299,9 +323,11 @@
       <div class="about-portrait-col">
         <img class="about-portrait"
              src="images/training_and_workshops/inma_teaching.webp"
-             alt="Inma Piqueras Ramos teaching a movement session"
+             alt="Inma Piqueras Ramos, dance movement psychotherapist, teaching a movement session"
+             data-alt-es="Inma Piqueras Ramos, psicoterapeuta y danza movimiento terapeuta, impartiendo una sesión de movimiento"
              width="420"
-             height="520" />
+             height="520"
+             loading="lazy" decoding="async" />
       </div>
 
       <div class="about-right">
@@ -316,7 +342,7 @@
         <div class="about-bio lang-es">{{about_bio_es}}</div>
 
         <div class="about-memberships" aria-label="Professional memberships">
-          <a class="badge" href="https://www.admp.org.uk/dmp/what-is-dance-movement-psychotherapy" target="_blank" rel="noopener noreferrer">ADMPUK</a>
+          <a class="badge" href="https://www.admp.org.uk/dmp/what-is-dance-movement-psychotherapy" target="_blank" rel="noopener noreferrer">ADMP UK</a>
           <a class="badge" href="https://danzamovimientoterapia.com/dmt/" target="_blank" rel="noopener noreferrer">ADMTE</a>
         </div>
       </div>
@@ -500,6 +526,8 @@
 </section>
 
 
+</main>
+
 <!-- ===========================
      FOOTER
      =========================== -->
@@ -550,6 +578,6 @@
   </div>
 </footer>
 
-<script src="script.js?v=6"></script>
+<script src="script.js?v=7"></script>
 </body>
 </html>
