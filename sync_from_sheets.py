@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
 """
 sync_from_sheets.py — fetch content from Google Sheets, write JSON files,
-                       and render index.html from index.template.html.
+                       and render the site from index.template.html:
+                         index.html     English page  (/)
+                         es/index.html  Spanish page  (/es/)
+                         sitemap.xml    both URLs with hreflang alternates
+                         llms.txt       plain-text summary for AI assistants
+                       Files are only rewritten when their content changes.
+
+Optional Content-tab keys: seo_title, seo_description (per language) override
+the default <title> and meta description. SITE_URL env var overrides the
+canonical domain (default https://inmapiquerasramos.com).
 
 Google Sheet must have four tabs named exactly:
   Content      — columns: key | en | es
@@ -432,22 +441,491 @@ def _build_tokens(content, services, testimonials, events):
 
     return tokens
 
+# ---------------------------------------------------------------------------
+# Per-language pages, SEO metadata, sitemap and llms.txt
+# ---------------------------------------------------------------------------
+#
+# The template holds both languages: inline strings as data-en/data-es pairs,
+# blocks as .lang-en/.lang-es elements. Each language is rendered to its own
+# URL (/ and /es/) with only that language's text in it, so search engines and
+# LLM crawlers see one clean, correctly labelled page per language, linked by
+# hreflang.
+
+SITE_URL = os.environ.get('SITE_URL', 'https://inmapiquerasramos.com').rstrip('/')
+LANGS    = ('en', 'es')
+PAGES = {
+    'en': {'path': '/',    'file': INDEX_FILE,                                 'prefix': ''},
+    'es': {'path': '/es/', 'file': os.path.join(SCRIPT_DIR, 'es', 'index.html'), 'prefix': '../'},
+}
+SITEMAP_FILE = os.path.join(SCRIPT_DIR, 'sitemap.xml')
+LLMS_FILE    = os.path.join(SCRIPT_DIR, 'llms.txt')
+
+PERSON_NAME = 'Inma Piqueras Ramos'
+SOCIAL_LINKS = [
+    'https://www.linkedin.com/in/inma-piqueras-ramos-81144217/',
+    'https://www.instagram.com/inma.piqueras.ramos/',
+]
+OG_IMAGE      = '/images/og-image.jpg'
+OG_IMAGE_SIZE = (1200, 630)
+PORTRAIT      = '/images/training_and_workshops/inma_teaching.webp'
+
+# Defaults for the <title> and meta description. Add rows with keys
+# seo_title / seo_description to the Content tab to override them.
+SEO_DEFAULTS = {
+    'en': {
+        'seo_title': 'Inma Piqueras Ramos | Body-Based Psychotherapist in Valencia & Online',
+        'seo_description': (
+            'Dance movement psychotherapist in Valencia, Spain and online. Integrative, '
+            'body-based therapy for trauma, attachment and change, plus Somatic Body Mapping, '
+            'clinical supervision and training. In English and Spanish.'
+        ),
+        'job_title': 'Dance Movement Psychotherapist, Clinical Supervisor and Trainer',
+        'og_locale': 'en_GB',
+        'og_image_alt': 'Inma Piqueras Ramos, dance movement psychotherapist in Valencia',
+        'language_name': 'English',
+        'area_online': 'Online',
+        'knows_about': [
+            'Dance Movement Psychotherapy', 'Body psychotherapy', 'Trauma', 'Attachment',
+            'Somatic Body Mapping', 'Clinical supervision', 'Somatic Experiencing',
+            'Internal Family Systems (IFS)', 'Sensorimotor Psychotherapy',
+            'Creative arts therapies', 'Burnout',
+        ],
+    },
+    'es': {
+        'seo_title': 'Inma Piqueras Ramos | Psicoterapeuta corporal en Valencia y online',
+        'seo_description': (
+            'Psicoterapeuta y danza movimiento terapeuta en Valencia y online. Terapia corporal '
+            'e integradora para trauma, apego y procesos de cambio, Somatic Body Mapping, '
+            'supervisión clínica y formación. En español e inglés.'
+        ),
+        'job_title': 'Psicoterapeuta, danza movimiento terapeuta, supervisora clínica y formadora',
+        'og_locale': 'es_ES',
+        'og_image_alt': 'Inma Piqueras Ramos, psicoterapeuta y danza movimiento terapeuta en Valencia',
+        'language_name': 'Español',
+        'area_online': 'Online',
+        'knows_about': [
+            'Danza Movimiento Terapia', 'Psicoterapia corporal', 'Trauma', 'Apego',
+            'Somatic Body Mapping', 'Supervisión clínica', 'Somatic Experiencing',
+            'Sistemas de la Familia Interna (IFS)', 'Psicoterapia Sensoriomotriz',
+            'Terapias creativas', 'Burnout',
+        ],
+    },
+}
+
+# Where each service lives on the page (anchor ids in index.template.html)
+SERVICE_ANCHORS = {'dmp': 'therapy', 'sbm': 'body-mapping',
+                   'supervision': 'supervision', 'training': 'training'}
+
+MEMBERSHIPS = [
+    {'@type': 'Organization', 'name': 'ADMP UK — Association for Dance Movement Psychotherapy UK',
+     'url': 'https://www.admp.org.uk/'},
+    {'@type': 'Organization', 'name': 'ADMTE — Asociación Española de Danza Movimiento Terapia',
+     'url': 'https://danzamovimientoterapia.com/'},
+    {'@type': 'Organization', 'name': "Col·legi Oficial de Treballadors Socials de València"},
+]
+
+
+def _abs(path):
+    return SITE_URL + path
+
+def _seo_text(content, key, lang):
+    """Sheet value for an SEO key, falling back to SEO_DEFAULTS."""
+    val = ((content.get(key) or {}).get(lang) or '').strip()
+    return val or SEO_DEFAULTS[lang][key]
+
+def _plain(text):
+    """Sheet markdown-ish or HTML text -> plain text (for JSON-LD and llms.txt)."""
+    if not text:
+        return ''
+    t = re.sub(r'<li[^>]*>', '\n- ', text)
+    t = re.sub(r'</(p|ul|div|h\d)>|<br\s*/?>', '\n', t)
+    t = re.sub(r'<[^>]+>', '', t)
+    t = _html.unescape(t).replace('**', '')
+    t = re.sub(r'^#+\s*', '', t, flags=re.M)
+    lines = [l.strip() for l in t.split('\n')]
+    return '\n'.join(l for l in lines if l).strip()
+
+def _md(text):
+    """Plain text -> markdown with blank lines between paragraphs (lists kept tight)."""
+    out = []
+    for line in _plain(text).split('\n'):
+        if out and not (line.startswith('- ') and out[-1].startswith('- ')):
+            out.append('')
+        out.append(line)
+    return '\n'.join(out)
+
+def _one_line(text):
+    return ' '.join(_plain(text).replace('\n- ', '; ').split())
+
+
+# ---- localising one page ---------------------------------------------------
+
+def _remove_class_elements(html, cls):
+    """Remove every element (with its children) whose class list contains cls."""
+    open_re = re.compile(r'<(\w+)\b[^>]*\bclass="(?:[^"]*\s)?' + re.escape(cls) + r'(?:\s[^"]*)?"[^>]*>')
+    out, pos = [], 0
+    while True:
+        m = open_re.search(html, pos)
+        if not m:
+            break
+        tag = m.group(1)
+        tag_re = re.compile(r'<(/?)' + tag + r'\b[^>]*>', re.I)
+        depth, i = 1, m.end()
+        while depth:
+            t = tag_re.search(html, i)
+            if not t:
+                raise ValueError(f'unclosed <{tag}> with class {cls}')
+            depth += -1 if t.group(1) else 1
+            i = t.end()
+        start = m.start()
+        line_start = html.rfind('\n', 0, start) + 1
+        if not html[line_start:start].strip():      # element starts its own line:
+            start = line_start                       # drop the indentation and
+            if html[i:i + 1] == '\n':                # the trailing newline too
+                i += 1
+        out.append(html[pos:start])
+        pos = i
+    out.append(html[pos:])
+    return ''.join(out)
+
+def _drop_class(html, cls):
+    def fix(m):
+        classes = [c for c in m.group(1).split() if c != cls]
+        return f' class="{" ".join(classes)}"' if classes else ''
+    return re.sub(r'\s+class="([^"]*)"', fix, html)
+
+_BILINGUAL_RE = re.compile(
+    r'<(\w+)([^>]*?)\s+data-en="([^"]*)"\s+data-es="([^"]*)"([^>]*)>(.*?)</\1>', re.S)
+
+def _localise(html, lang, tokens):
+    other = 'es' if lang == 'en' else 'en'
+    for key, val in tokens.items():
+        html = html.replace('{{' + key + '}}', val)
+    html = re.sub(r'\{\{[^}]+\}\}', '', html)
+
+    html = _remove_class_elements(html, 'lang-' + other)
+    html = _drop_class(html, 'lang-' + lang)
+    # data-en/data-es pairs -> plain element in this language
+    html = _BILINGUAL_RE.sub(
+        lambda m: f'<{m.group(1)}{m.group(2)}{m.group(5)}>'
+                  f'{m.group(3) if lang == "en" else m.group(4)}</{m.group(1)}>', html)
+    if 'data-en=' in html or 'data-es=' in html:
+        raise ValueError('unhandled data-en/data-es attribute left in page')
+    # Translated alt text
+    if lang == 'es':
+        html = re.sub(r'\balt="[^"]*"(\s+)data-alt-es="([^"]*)"', r'alt="\2"', html)
+    else:
+        html = re.sub(r'\s+data-alt-es="[^"]*"', '', html)
+
+    html = html.replace('<html lang="en">', f'<html lang="{lang}">', 1)
+    html = html.replace('<body data-lang="en">', f'<body data-lang="{lang}">', 1)
+
+    prefix = PAGES[lang]['prefix']
+    if prefix:  # page lives in a subdirectory: fix relative asset paths
+        html = re.sub(r'''(?<=["'])images/''', prefix + 'images/', html)
+        html = re.sub(r'(href|src)="((?:config|style)\.css[^"]*|script\.js[^"]*)"',
+                      lambda m: f'{m.group(1)}="{prefix}{m.group(2)}"', html)
+    return html
+
+
+# ---- <head> SEO block ------------------------------------------------------
+
+def _json_ld(lang, content, services, events):
+    d   = SEO_DEFAULTS[lang]
+    url = _abs(PAGES[lang]['path'])
+    person_id, practice_id, site_id = _abs('/#person'), _abs('/#practice'), _abs('/#website')
+
+    offers = []
+    for svc in services:
+        name = _val(svc.get('title'), lang)
+        if not name:
+            continue
+        anchor = SERVICE_ANCHORS.get(svc['key'])
+        offers.append({
+            '@type': 'Offer',
+            'itemOffered': {
+                '@type': 'Service',
+                'name': name,
+                'description': _one_line(_val(svc.get('short'), lang)),
+                'url': url + (f'#{anchor}' if anchor else ''),
+                'provider': {'@id': practice_id},
+                'availableLanguage': ['es', 'en'],
+            },
+        })
+
+    graph = [
+        {
+            '@type': 'WebSite', '@id': site_id, 'url': _abs('/'),
+            'name': PERSON_NAME, 'inLanguage': list(LANGS),
+            'publisher': {'@id': person_id},
+        },
+        {
+            '@type': 'WebPage', '@id': url + '#webpage', 'url': url,
+            'name': _seo_text(content, 'seo_title', lang),
+            'description': _seo_text(content, 'seo_description', lang),
+            'inLanguage': lang, 'isPartOf': {'@id': site_id},
+            'about': {'@id': person_id},
+            'primaryImageOfPage': _abs(OG_IMAGE),
+        },
+        {
+            '@type': 'Person', '@id': person_id, 'name': PERSON_NAME,
+            'jobTitle': d['job_title'],
+            'description': _val(content.get('hero_subtitle'), lang),
+            'url': _abs('/'), 'image': _abs(PORTRAIT),
+            'sameAs': SOCIAL_LINKS,
+            'knowsLanguage': ['es', 'en'],
+            'knowsAbout': d['knows_about'],
+            'memberOf': MEMBERSHIPS,
+            'workLocation': {'@type': 'Place', 'name': 'Valencia, Spain',
+                             'address': {'@type': 'PostalAddress', 'addressLocality': 'Valencia',
+                                         'addressCountry': 'ES'}},
+        },
+        {
+            '@type': 'ProfessionalService', '@id': practice_id,
+            'name': PERSON_NAME, 'url': _abs('/'),
+            'description': _seo_text(content, 'seo_description', lang),
+            'image': _abs(OG_IMAGE), 'logo': _abs('/images/icons/icon-512.png'),
+            'founder': {'@id': person_id}, 'employee': {'@id': person_id},
+            'address': {'@type': 'PostalAddress', 'addressLocality': 'Valencia',
+                        'addressRegion': 'Valencia', 'addressCountry': 'ES'},
+            'areaServed': [{'@type': 'City', 'name': 'Valencia'},
+                           {'@type': 'City', 'name': 'Godella'},
+                           {'@type': 'Country', 'name': 'Spain'}, d['area_online']],
+            'availableLanguage': ['Spanish', 'English'],
+            'sameAs': SOCIAL_LINKS,
+            'hasOfferCatalog': {
+                '@type': 'OfferCatalog',
+                'name': _val(content.get('services_heading'), lang) or 'Services',
+                'itemListElement': offers,
+            },
+        },
+    ]
+
+    faq = _parse_faq((content.get('FAQ') or {}).get(lang)) or _parse_faq(_val(content.get('FAQ'), lang))
+    if faq:
+        graph.append({
+            '@type': 'FAQPage', '@id': url + '#faq', 'inLanguage': lang,
+            'mainEntity': [{'@type': 'Question', 'name': q,
+                            'acceptedAnswer': {'@type': 'Answer', 'text': _one_line(a)}}
+                           for q, a in faq],
+        })
+
+    for e in _filter_upcoming(events):
+        ev = {'@type': 'Event', 'name': _val(e.get('title'), lang),
+              'startDate': e['date'], 'inLanguage': lang,
+              'organizer': {'@id': person_id}, 'performer': {'@id': person_id},
+              'eventStatus': 'https://schema.org/EventScheduled'}
+        if _val(e.get('description'), lang):
+            ev['description'] = _val(e.get('description'), lang)
+        if e.get('location'):
+            ev['location'] = {'@type': 'Place', 'name': e['location'], 'address': e['location']}
+        if e.get('link'):
+            ev['url'] = e['link']
+        graph.append(ev)
+
+    data = json.dumps({'@context': 'https://schema.org', '@graph': graph},
+                      ensure_ascii=False, indent=2)
+    return data.replace('</', '<\\/')   # never close the <script> early
+
+def _seo_head(lang, content, services, events):
+    d     = SEO_DEFAULTS[lang]
+    other = 'es' if lang == 'en' else 'en'
+    url   = _abs(PAGES[lang]['path'])
+    title = _esc(_seo_text(content, 'seo_title', lang))
+    desc  = _esc(_seo_text(content, 'seo_description', lang))
+    lines = [
+        f'<title>{title}</title>',
+        f'<meta name="description" content="{desc}" />',
+        '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />',
+        f'<link rel="canonical" href="{url}" />',
+        *[f'<link rel="alternate" hreflang="{l}" href="{_abs(PAGES[l]["path"])}" />' for l in LANGS],
+        f'<link rel="alternate" hreflang="x-default" href="{_abs("/")}" />',
+        '',
+        '<!-- Social sharing -->',
+        '<meta property="og:type" content="website" />',
+        f'<meta property="og:site_name" content="{PERSON_NAME}" />',
+        f'<meta property="og:title" content="{title}" />',
+        f'<meta property="og:description" content="{desc}" />',
+        f'<meta property="og:url" content="{url}" />',
+        f'<meta property="og:locale" content="{d["og_locale"]}" />',
+        f'<meta property="og:locale:alternate" content="{SEO_DEFAULTS[other]["og_locale"]}" />',
+        f'<meta property="og:image" content="{_abs(OG_IMAGE)}" />',
+        f'<meta property="og:image:width" content="{OG_IMAGE_SIZE[0]}" />',
+        f'<meta property="og:image:height" content="{OG_IMAGE_SIZE[1]}" />',
+        f'<meta property="og:image:alt" content="{_esc(d["og_image_alt"])}" />',
+        '<meta name="twitter:card" content="summary_large_image" />',
+        '',
+        '<!-- Structured data: who Inma is, what she offers, FAQ -->',
+        '<script type="application/ld+json">',
+        _json_ld(lang, content, services, events),
+        '</script>',
+    ]
+    if lang == 'en':
+        # Visitors who chose Spanish (or whose browser is Spanish) land on /es/.
+        # Only the default URL redirects, so /es/ is always reachable from search.
+        lines += [
+            '',
+            '<script>',
+            '  (function () {',
+            '    try {',
+            "      var saved = localStorage.getItem('lang');",
+            "      var browser = (navigator.language || '').slice(0, 2).toLowerCase();",
+            "      if ((saved || browser) === 'es') location.replace('/es/' + location.hash);",
+            '    } catch (e) {}',
+            '  })();',
+            '</script>',
+        ]
+    return '\n  '.join(lines)
+
+def _page_tokens(lang, content, services, events):
+    return {
+        'seo_head':        _seo_head(lang, content, services, events),
+        'lang_en_class':   ' active' if lang == 'en' else '',
+        'lang_es_class':   ' active' if lang == 'es' else '',
+        'lang_en_current': ' aria-current="page"' if lang == 'en' else '',
+        'lang_es_current': ' aria-current="page"' if lang == 'es' else '',
+    }
+
+
+# ---- sitemap.xml and llms.txt ----------------------------------------------
+
+def _render_sitemap():
+    def lastmod(lang):
+        path = PAGES[lang]['file']
+        ts = os.path.getmtime(path) if os.path.exists(path) else datetime.now().timestamp()
+        return datetime.fromtimestamp(ts).strftime('%Y-%m-%d')
+    alternates = ''.join(
+        f'\n    <xhtml:link rel="alternate" hreflang="{l}" href="{_abs(PAGES[l]["path"])}"/>'
+        for l in LANGS
+    ) + f'\n    <xhtml:link rel="alternate" hreflang="x-default" href="{_abs("/")}"/>'
+    urls = ''.join(
+        f'  <url>\n    <loc>{_abs(PAGES[l]["path"])}</loc>\n    <lastmod>{lastmod(l)}</lastmod>'
+        f'{alternates}\n  </url>\n'
+        for l in LANGS
+    )
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"\n'
+            '        xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+            f'{urls}</urlset>\n')
+
+LLMS_LABELS = {
+    'en': {'services': 'Services', 'about': 'About', 'faq': 'Frequently asked questions',
+           'testimonials': 'What clients say', 'events': 'Upcoming events',
+           'contact': 'Contact', 'page': 'Full page (English)',
+           'contact_lines': [
+               'Location: Valencia, Spain. Sessions in person in Valencia and online.',
+               'Languages: Spanish and English.',
+               'A free 30-minute initial consultation is offered.',
+           ],
+           'form': 'Contact form'},
+    'es': {'services': 'Servicios', 'about': 'Sobre mí', 'faq': 'Preguntas frecuentes',
+           'testimonials': 'Lo que dicen las personas que acompaño', 'events': 'Próximos eventos',
+           'contact': 'Contacto', 'page': 'Página completa (español)',
+           'contact_lines': [
+               'Ubicación: Valencia, España. Sesiones presenciales en Valencia y online.',
+               'Idiomas: español e inglés.',
+               'Se ofrece una consulta inicial gratuita de 30 minutos.',
+           ],
+           'form': 'Formulario de contacto'},
+}
+
+def _llms_section(lang, content, services, testimonials, events):
+    L   = LLMS_LABELS[lang]
+    url = _abs(PAGES[lang]['path'])
+    out = [f'## {L["services"]}', '']
+    for svc in services:
+        name = _val(svc.get('title'), lang)
+        if not name:
+            continue
+        anchor = SERVICE_ANCHORS.get(svc['key'])
+        out.append(f'### [{name}]({url}{"#" + anchor if anchor else ""})')
+        out.append('')
+        for part in (_val(svc.get('short'), lang), _val(svc.get('detail'), lang)):
+            if _plain(part):
+                out += [_md(part), '']
+
+    bio = _plain(_val(content.get('about_bio'), lang))
+    if bio:
+        out += [f'## {L["about"]}', '', _md(_val(content.get('about_bio'), lang)), '']
+
+    faq = _parse_faq((content.get('FAQ') or {}).get(lang)) or _parse_faq(_val(content.get('FAQ'), lang))
+    if faq:
+        out += [f'## {L["faq"]}', '']
+        for q, a in faq:
+            out += [f'### {q}', '', _md(a), '']
+
+    quotes = [(t['name'], (t.get('quote') or {}).get(lang)) for t in testimonials]
+    quotes = [(n, q) for n, q in quotes if q]
+    if quotes:
+        out += [f'## {L["testimonials"]}', '']
+        out += [f'> {" ".join(q.split())}\n> — {n}\n' for n, q in quotes]
+
+    upcoming = _filter_upcoming(events)
+    if upcoming:
+        out += [f'## {L["events"]}', '']
+        for e in upcoming:
+            line = f'- {e["date"]}: {_val(e.get("title"), lang)}'
+            if e.get('location'):
+                line += f' ({e["location"]})'
+            if e.get('link'):
+                line += f' — {e["link"]}'
+            out.append(line)
+        out.append('')
+
+    out += [f'## {L["contact"]}', '', *[f'- {l}' for l in L['contact_lines']],
+            f'- [{L["form"]}]({url}#contact)',
+            *[f'- {link}' for link in SOCIAL_LINKS], '']
+    return out
+
+def _render_llms_txt(content, services, testimonials, events):
+    out = [
+        f'# {PERSON_NAME}',
+        '',
+        f'> {SEO_DEFAULTS["en"]["seo_description"]}',
+        '',
+        f'{PERSON_NAME} is a registered Dance Movement Psychotherapist, clinical supervisor and '
+        'trainer based in Valencia, Spain, working in person and online in Spanish and English. '
+        f'{_val(content.get("hero_subtitle"), "en")}',
+        '',
+        f'- [{LLMS_LABELS["en"]["page"]}]({_abs(PAGES["en"]["path"])})',
+        f'- [{LLMS_LABELS["es"]["page"]}]({_abs(PAGES["es"]["path"])})',
+        '',
+    ]
+    out += _llms_section('en', content, services, testimonials, events)
+    out += ['---', '', '# En español', '',
+            f'> {SEO_DEFAULTS["es"]["seo_description"]}', '']
+    out += _llms_section('es', content, services, testimonials, events)
+    return '\n'.join(out).rstrip() + '\n'
+
+
+def _write_if_changed(path, text):
+    """Write atomically, but leave the file (and its mtime) alone if unchanged,
+    so Last-Modified / sitemap lastmod only move when content really changes."""
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            if f.read() == text:
+                print(f'  unchanged {os.path.relpath(path, SCRIPT_DIR)}')
+                return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write(text)
+    os.replace(tmp, path)
+    print(f'  wrote {os.path.relpath(path, SCRIPT_DIR)}')
+
+
 def render_html(content, services, testimonials, events):
     if not os.path.exists(TEMPLATE_FILE):
         print(f'  WARN: {TEMPLATE_FILE} not found — skipping HTML render')
         return
     with open(TEMPLATE_FILE, encoding='utf-8') as f:
-        html = f.read()
+        template = f.read()
     tokens = _build_tokens(content, services, testimonials, events)
-    for key, val in tokens.items():
-        html = html.replace('{{' + key + '}}', val)
-    # Clear any tokens that had no data (missing keys in JSON)
-    html = re.sub(r'\{\{[^}]+\}\}', '', html)
-    tmp = INDEX_FILE + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        f.write(html)
-    os.replace(tmp, INDEX_FILE)
-    print(f'  wrote {os.path.relpath(INDEX_FILE, SCRIPT_DIR)}')
+    for lang in LANGS:
+        page_tokens = {**tokens, **_page_tokens(lang, content, services, events)}
+        _write_if_changed(PAGES[lang]['file'], _localise(template, lang, page_tokens))
+    _write_if_changed(SITEMAP_FILE, _render_sitemap())
+    _write_if_changed(LLMS_FILE, _render_llms_txt(content, services, testimonials, events))
 
 
 # ---------------------------------------------------------------------------

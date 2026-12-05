@@ -51,7 +51,9 @@ for each section, use information in text/english.odt and text/spanish.odt
 # what has been built (context for future sessions)
 
 ## files
-- `index.html` — single-page site, all sections in one file
+- `index.html` / `es/index.html` — generated English and Spanish pages (from `index.template.html` by `sync_from_sheets.py`; not in git)
+- `sitemap.xml`, `llms.txt` — generated alongside the pages (not in git)
+- `robots.txt`, `favicon.*`, `apple-touch-icon.png`, `site.webmanifest`, `images/og-image.jpg`, `images/icons/` — static SEO / icon files
 - `style.css` — all styles
 - `config.css` — design tokens only: colours, fonts, layout, animation timings. Edit this to change look and feel.
 - `script.js` — vanilla JS: language toggle, active nav, services expand, photo cycling, parallax, events loader
@@ -73,7 +75,8 @@ Images are organised into subfolders inside `images/`:
 - Services: four full-width horizontal strips, photo alternates left/right. Click opens a full-width text drawer below. Photos cross-fade through folder images (5s transition, 5s hold) while expanded.
 - Testimonials: auto-scrolling carousel (65s loop), 7 testimonials per language. Background is `abstract_cloth.JPG` at 55% opacity overlay.
 - Section dividers: two thin parallax image slices between sections (abstract hand between services→about; removed others)
-- Language toggle: EN/ES pill in nav. Saves to localStorage. Detects browser language on first visit. Text uses `data-en`/`data-es` attributes (JS-swapped) for inline strings; `.lang-en`/`.lang-es` CSS classes for block elements.
+- Languages: each language has its own URL (`/` and `/es/`) so search engines index both. The template still holds both languages (`data-en`/`data-es` attributes for inline strings, `.lang-en`/`.lang-es` classes for blocks, `data-alt-es` for image alt text); the sync script renders one clean page per language. The EN/ES pill links between them and saves the choice to localStorage; the English page redirects to `/es/` for visitors who chose Spanish or whose browser is Spanish.
+- SEO: per-language title/description (override with `seo_title`/`seo_description` rows in the Content tab), canonical + hreflang, Open Graph/Twitter cards, JSON-LD (Person, ProfessionalService with services, FAQPage, Events), sitemap.xml, robots.txt, llms.txt.
 - Active nav: IntersectionObserver highlights current section link with sage underline
 - Location shown: Valencia, Spain (also available online). No phone, no public email.
 - Contact form: Formspree — `https://formspree.io/f/xojrrgbw`
@@ -82,8 +85,6 @@ Images are organised into subfolders inside `images/`:
 - ~~**Formspree ID**~~ — done (`xojrrgbw`)
 - **Newsletter link**: search for `YOUR_NEWSLETTER_LINK` in index.html and replace with Mailchimp/ConvertKit URL
 - **Testimonial videos**: inspiration.md mentioned video cards but these were not built
-- **Favicon**: currently an emoji leaf SVG inline — replace with a proper favicon file
-- **SEO**: meta description is generic; og:image, og:title etc not set
 - **Events**: when Inma has events, add objects to `events/events.json` — the section auto-shows when the array is non-empty. Format: `{ "date": "2026-06-15", "title": "...", "description": "...", "location": "...", "link": "...", "linkText": "..." }`
 - **Mobile testing**: site is responsive but has not been tested on real devices; 50% of visitors expected on phone
 

@@ -2,30 +2,17 @@
 
 /* ===========================
    LANGUAGE TOGGLE
+   Each language has its own URL (/ and /es/), rendered by sync_from_sheets.py.
+   The EN/ES buttons are plain links; clicking one remembers the choice so the
+   redirect in the English page's <head> respects it on later visits.
    =========================== */
-function setLang(lang) {
-  document.body.dataset.lang = lang;
-  localStorage.setItem('lang', lang);
-
-  document.querySelectorAll('[data-en]').forEach(el => {
-    const val = lang === 'es' ? el.dataset.es : el.dataset.en;
-    if (val !== undefined) el.innerHTML = val;
-  });
-
-  document.querySelectorAll('.lang-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.lang === lang);
-    btn.setAttribute('aria-pressed', btn.dataset.lang === lang ? 'true' : 'false');
-  });
-}
-
 function initLang() {
-  const saved = localStorage.getItem('lang');
-  const browser = navigator.language ? navigator.language.slice(0, 2).toLowerCase() : 'en';
-  const lang = saved || (browser === 'es' ? 'es' : 'en');
-  setLang(lang);
-
-  document.querySelectorAll('.lang-btn').forEach(btn => {
-    btn.addEventListener('click', () => setLang(btn.dataset.lang));
+  document.querySelectorAll('.lang-btn[data-lang]').forEach(link => {
+    link.addEventListener('click', () => {
+      try { localStorage.setItem('lang', link.dataset.lang); } catch (e) {}
+      // Keep the visitor at the same section in the other language
+      if (location.hash) link.href = link.getAttribute('href') + location.hash;
+    });
   });
 }
 
